@@ -3,6 +3,8 @@
 A live wardriving "helm" for attackframeOS: one terminal screen showing where you are,
 what's on the air around you and how it's secured, while Kismet does the capturing.
 
+![dashboard](warcarrier.png)
+
 It's a rebuild of WarCarrier by Douglas Berdeaux (WeakNet Labs, 2013), a Perl/Curses
 dashboard for Wi-Fi, Bluetooth and GPS. The idea is kept; the plumbing is new. The
 original code is kept for reference in [`legacy/`](legacy/).
