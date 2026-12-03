@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """
-qvpn-gui - a small Tkinter front-end for attackframeOS/vpngate (fork of davegallant/vpngate).
+qvpn-gui - a small Tkinter front-end for attackframeOS/vpngate
+(fork of davegallant/vpngate).
 
 Lists VPNGate relays (filter by country / ping / score, sort), connects to the
 selected server in the background (vpngate connect -d), and shows status,
 logs, public IP and lets you disconnect.
 
-Needs: python3-tk, openvpn, go (only for the "Update vpngate" button).
+Needs: python3 + tkinter, openvpn. Installed/updated by qvpn-setup.
 """
 
 import csv
+import datetime
 import io
 import json
 import os
@@ -20,13 +22,18 @@ import tkinter as tk
 import urllib.request
 from tkinter import messagebox, simpledialog, ttk
 
-GO_PKG = "github.com/attackframeOS/vpngate@latest"
+SETUP = os.path.expanduser("~/.local/bin/qvpn-setup")
+
+# vpngate allows 2 min per server-list download (vpngate.net is slow), plus
+# retries, so give list/connect plenty of room before giving up.
+LIST_TIMEOUT = 300
+CONNECT_TIMEOUT = 300
 
 
 def find_vpngate():
-    for p in (shutil.which("vpngate"),
-              os.path.expanduser("~/go/bin/vpngate"),
-              "/usr/local/bin/vpngate"):
+    for p in ("/usr/local/bin/vpngate",
+              shutil.which("vpngate"),
+              os.path.expanduser("~/go/bin/vpngate")):
         if p and os.path.isfile(p) and os.access(p, os.X_OK):
             return p
     return None
@@ -52,7 +59,17 @@ class QVPN(tk.Tk):
 
     # ---------------------------------------------------------------- UI
     def _build_ui(self):
-        top = ttk.Frame(self, padding=6)
+        self.nb = ttk.Notebook(self)
+        self.nb.pack(fill="both", expand=True, padx=4, pady=(4, 0))
+        srv = ttk.Frame(self.nb)
+        self.nb.add(srv, text="Servers")
+        ipt = ttk.Frame(self.nb)
+        self.nb.add(ipt, text="My IP")
+        self._build_ip_tab(ipt)
+        self._ip_loaded = False
+        self.nb.bind("<<NotebookTabChanged>>", self._on_tab)
+
+        top = ttk.Frame(srv, padding=6)
         top.pack(fill="x")
 
         ttk.Label(top, text="Country").pack(side="left")
@@ -78,7 +95,7 @@ class QVPN(tk.Tk):
         ttk.Button(top, text="List", command=self.refresh_list).pack(side="left", padx=6)
 
         # server table
-        mid = ttk.Frame(self, padding=(6, 0))
+        mid = ttk.Frame(srv, padding=(6, 0))
         mid.pack(fill="both", expand=True)
         cols = ("host", "country", "ip", "ping", "score")
         self.tree = ttk.Treeview(mid, columns=cols, show="headings", selectmode="browse")
@@ -92,7 +109,7 @@ class QVPN(tk.Tk):
         self.tree.bind("<Double-1>", lambda e: self.connect())
 
         # action bar
-        act = ttk.Frame(self, padding=6)
+        act = ttk.Frame(srv, padding=6)
         act.pack(fill="x")
         self.reconnect = tk.BooleanVar(value=True)
         ttk.Checkbutton(act, text="Auto-reconnect", variable=self.reconnect).pack(side="left")
@@ -101,13 +118,13 @@ class QVPN(tk.Tk):
         ttk.Button(act, text="Disconnect", command=self.disconnect).pack(side="left", padx=4)
         ttk.Button(act, text="Status", command=self.check_status).pack(side="left", padx=4)
         ttk.Button(act, text="Logs", command=self.show_logs).pack(side="left", padx=4)
-        ttk.Button(act, text="My IP", command=self.show_ip).pack(side="left", padx=4)
+        ttk.Button(act, text="My IP", command=self.show_ip_tab).pack(side="left", padx=4)
         ttk.Button(act, text="Update vpngate", command=self.update_vpngate).pack(side="right")
 
         self.status = tk.StringVar(value="Status: unknown")
         ttk.Label(self, textvariable=self.status, padding=(6, 0), font=("TkDefaultFont", 10, "bold")).pack(fill="x")
 
-        self.out = tk.Text(self, height=7, wrap="word", state="disabled",
+        self.out = tk.Text(self, height=6, wrap="word", state="disabled",
                            bg="#111", fg="#9f9", insertbackground="#9f9")
         self.out.pack(fill="x", padx=6, pady=6)
 
@@ -159,7 +176,10 @@ class QVPN(tk.Tk):
             cmd, inp = [self.vpngate] + args, None
         else:
             cmd, inp = ["sudo", "-S", "-p", "", self.vpngate] + args, (self.sudo_pw or "") + "\n"
-        return subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=timeout)
+        try:
+            return subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(cmd, 124, "", f"vpngate {' '.join(args)}: timed out after {timeout}s")
 
     def _bg(self, fn):
         threading.Thread(target=fn, daemon=True).start()
@@ -179,7 +199,7 @@ class QVPN(tk.Tk):
 
         def work():
             try:
-                r = subprocess.run(args, capture_output=True, text=True, timeout=90)
+                r = subprocess.run(args, capture_output=True, text=True, timeout=LIST_TIMEOUT)
             except subprocess.TimeoutExpired:
                 self.ui(self.log, "List timed out.")
                 return
@@ -227,13 +247,15 @@ class QVPN(tk.Tk):
         def work():
             # drop any existing background connection first
             self._sudo_vpngate(["disconnect"], timeout=30)
-            try:
-                r = self._sudo_vpngate(args, timeout=120)
-            except subprocess.TimeoutExpired:
-                self.ui(self.log, "connect timed out")
-                return
+            r = self._sudo_vpngate(args, timeout=CONNECT_TIMEOUT)
+            if r.returncode != 0 and "was not found" in (r.stdout + r.stderr):
+                # The list shown here is fetched as this user, but connect runs
+                # as root with its own (up to 24h old) cache - refresh it.
+                self.ui(self.log, "Server not in root's cached list - refreshing and retrying...")
+                r = self._sudo_vpngate(args + ["--refresh"], timeout=CONNECT_TIMEOUT)
             self.ui(self.log, (r.stdout + r.stderr).strip() or "connect returned")
-            self.after(4000, self.check_status)
+            self.ui(self.after, 4000, self.check_status)
+            self.ui(self._maybe_recheck_ip)
 
         self._bg(work)
 
@@ -245,6 +267,7 @@ class QVPN(tk.Tk):
             r = self._sudo_vpngate(["disconnect"], timeout=30)
             self.ui(self.log, (r.stdout + r.stderr).strip() or "disconnected")
             self.ui(self.check_status)
+            self.ui(self._maybe_recheck_ip)
 
         self._bg(work)
 
@@ -259,10 +282,7 @@ class QVPN(tk.Tk):
             self.sudo_pw = ""
 
         def work():
-            try:
-                r = self._sudo_vpngate(["status"], timeout=20)
-            except subprocess.TimeoutExpired:
-                return
+            r = self._sudo_vpngate(["status"], timeout=20)
             text = (r.stdout + r.stderr).strip().splitlines()
             line = text[0] if text else "no output"
             self.ui(self.status.set, "Status: " + line)
@@ -276,7 +296,7 @@ class QVPN(tk.Tk):
             return
 
         def work():
-            r = self._sudo_vpngate(["logs"], timeout=20)
+            r = self._sudo_vpngate(["logs", "-n", "500"], timeout=20)
             txt = (r.stdout + r.stderr).strip() or "(no logs)"
             self.ui(self._log_window, txt)
 
@@ -292,38 +312,167 @@ class QVPN(tk.Tk):
         t.configure(state="disabled")
         t.pack(fill="both", expand=True)
 
-    def show_ip(self):
-        self.log("Checking public IP...")
+    # ------------------------------------------------------- My IP tab
+    def _build_ip_tab(self, parent):
+        bar = ttk.Frame(parent, padding=6)
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Refresh", command=self.run_ip_checks).pack(side="left")
+        self.ip_auto = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Re-check after connect/disconnect",
+                        variable=self.ip_auto).pack(side="left", padx=8)
+        self.ip_stamp = tk.StringVar()
+        ttk.Label(bar, textvariable=self.ip_stamp).pack(side="right")
 
-        def work():
-            try:
-                with urllib.request.urlopen("https://ipinfo.io/json", timeout=10) as resp:
-                    d = json.load(resp)
-                msg = f"IP {d.get('ip')}  {d.get('city')}, {d.get('country')}  ({d.get('org')})"
-            except Exception as e:
-                msg = f"IP lookup failed: {e}"
-            self.ui(self.log, msg)
+        self.ipbox = tk.Text(parent, wrap="word", bg="#000", fg="#ddd",
+                             font=("Monospace", 10), state="disabled")
+        self.ipbox.pack(fill="both", expand=True, padx=6)
+        # same look as the terminal script: red-on-black tag + black-on-green title
+        self.ipbox.tag_configure("tag", foreground="#ff3b3b", background="#000",
+                                 font=("Monospace", 10, "bold"))
+        self.ipbox.tag_configure("title", foreground="#000", background="#5fff00",
+                                 font=("Monospace", 10, "bold"))
+        self.ipbox.tag_configure("dim", foreground="#888")
+        self.ipbox.tag_configure("warn", foreground="#ffb000")
 
-        self._bg(work)
+        ttk.Label(parent, text=" [!!] HACK THE PLANET !!   - Ps1B0t ",
+                  foreground="#5fff00", background="#000",
+                  font=("Monospace", 9, "bold")).pack(anchor="e", padx=6, pady=4)
+
+    def show_ip_tab(self):
+        self.nb.select(1)
+        self.run_ip_checks()
+
+    def _on_tab(self, _e=None):
+        if self.nb.index("current") == 1 and not self._ip_loaded:
+            self.run_ip_checks()
+
+    # (key, tag, title) - order matches the myp-ip script
+    IP_CHECKS = [
+        ("geo",   "[LOCATION:]",    "Current GEOLOCATION"),
+        ("ipinfo", "[XTERNAL IP:]", "IP Info"),
+        ("v4",    "[XTERNAL IP:]",  "IPv4"),
+        ("v6",    "[XTERNAL IP:]",  "IPv6"),
+        ("dig",   "[XTERNAL IP:]",  "DIG Info"),
+        ("shodan", "[XTERNAL IP:]", "Checking SHODAN"),
+    ]
+
+    def run_ip_checks(self):
+        self._ip_loaded = True
+        self._ip_results = {}
+        self.ip_stamp.set("checking...")
+        self._render_ip()
+        for key, _, _ in self.IP_CHECKS:
+            threading.Thread(target=self._ip_worker, args=(key,), daemon=True).start()
+
+    @staticmethod
+    def _http(url, timeout=10):
+        req = urllib.request.Request(url, headers={"User-Agent": "curl/8"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read().decode(errors="replace").strip()
+
+    @staticmethod
+    def _cmd(args, timeout=20):
+        if not shutil.which(args[0]):
+            return None
+        r = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+        return (r.stdout + r.stderr).strip()
+
+    def _ip_worker(self, key):
+        try:
+            if key == "geo":
+                raw = self._http("http://lumtest.com/myip.json")
+                try:
+                    res = json.dumps(json.loads(raw), indent=2)
+                except ValueError:
+                    res = raw
+            elif key == "ipinfo":
+                res = self._http("https://ipinfo.io/ip")
+            elif key == "v4":
+                res = self._http("https://ipv4.icanhazip.com")
+            elif key == "v6":
+                try:
+                    res = self._http("https://ipv6.icanhazip.com", timeout=6)
+                except Exception:
+                    res = ("unavailable", "dim")
+            elif key == "dig":
+                res = self._cmd(["dig", "+short", "myip.opendns.com", "@resolver1.opendns.com"])
+                if res is None:
+                    res = ("dig not installed (dnsutils / bind / bind-utils)", "dim")
+            elif key == "shodan":
+                res = self._cmd(["shodan", "myip"])
+                if res is None:
+                    res = ("shodan CLI not installed (pipx install shodan, then shodan init <API key>)", "dim")
+        except Exception as e:
+            res = (f"error: {e}", "warn")
+        self.ui(self._ip_done, key, res)
+
+    def _ip_done(self, key, res):
+        self._ip_results[key] = res
+        self._render_ip()
+        if len(self._ip_results) == len(self.IP_CHECKS):
+            self.ip_stamp.set("checked " + datetime.datetime.now().strftime("%H:%M:%S"))
+
+    def _ip_text(self, key):
+        r = self._ip_results.get(key)
+        if r is None:
+            return ("...", "dim")
+        return r if isinstance(r, tuple) else (r or "(empty)", None)
+
+    def _render_ip(self):
+        b = self.ipbox
+        b.configure(state="normal")
+        b.delete("1.0", "end")
+        for key, tag, title in self.IP_CHECKS:
+            b.insert("end", f" {tag} ", "tag")
+            b.insert("end", f" {title} ", "title")
+            b.insert("end", "\n\n")
+            text, style = self._ip_text(key)
+            b.insert("end", text + "\n\n", style or ())
+
+        # quick sanity notes for VPN use
+        v4 = self._ip_text("v4")[0]
+        dig = self._ip_text("dig")[0]
+        v6, v6style = self._ip_text("v6")
+        notes = []
+        if v6style is None and v6 not in ("...", "(empty)"):
+            notes.append("IPv6 is reachable - vpngate tunnels are IPv4 only, so IPv6 traffic may bypass the VPN.")
+        if v4[:1].isdigit() and dig[:1].isdigit() and v4 != dig:
+            notes.append(f"HTTP IPv4 ({v4}) and DNS-seen IP ({dig}) differ - check for a DNS/route leak.")
+        for n in notes:
+            b.insert("end", "[!] " + n + "\n", "warn")
+        b.configure(state="disabled")
+
+    def _maybe_recheck_ip(self):
+        if self.ip_auto.get() and self._ip_loaded:
+            self.after(3000, self.run_ip_checks)
 
     def update_vpngate(self):
-        if not shutil.which("go"):
-            messagebox.showerror("Update", "Go is not installed (sudo apt install golang).", parent=self)
+        if not os.path.isfile(SETUP):
+            messagebox.showerror("Update", f"{SETUP} not found - re-run qvpn-setup.sh.", parent=self)
             return
-        self.log("Running go install ...")
+        if not self._ensure_sudo():
+            return
+        self.log("Updating vpngate (release or source build - this can take a few minutes)...")
 
         def work():
-            env = dict(os.environ, CGO_ENABLED="0")
-            r = subprocess.run(["go", "install", GO_PKG], capture_output=True, text=True, env=env)
+            if os.geteuid() == 0:
+                cmd, inp = ["bash", SETUP, "--update"], None
+            else:
+                cmd, inp = ["sudo", "-S", "-p", "", "bash", SETUP, "--update"], (self.sudo_pw or "") + "\n"
+            try:
+                r = subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=900)
+            except subprocess.TimeoutExpired:
+                self.ui(self.log, "Update timed out after 15 minutes.")
+                return
+            # drop the noisy "go: downloading ..." lines
+            out = "\n".join(l for l in (r.stdout + r.stderr).splitlines()
+                            if not l.startswith("go: downloading"))
+            self.ui(self.log, out.strip())
             if r.returncode == 0:
                 self.vpngate = find_vpngate()
-                self.ui(self.log, f"vpngate updated: {self.vpngate}")
                 self.ui(self.refresh_list)
-            else:
-                self.ui(self.log, "go install failed:\n" + r.stderr)
 
         self._bg(work)
-
 
 if __name__ == "__main__":
     QVPN().mainloop()

@@ -9,6 +9,10 @@
 #   ./qvpn-setup.sh --source     update vpngate by building it from source
 #   ./qvpn-setup.sh --no-run     full install/update without launching
 #   ./qvpn-setup.sh --uninstall  remove GUI, launcher and /usr/local/bin/vpngate
+#
+# qvpn-gui.py next to this script is a copy of the GUI embedded below
+# (after __QVPN_GUI_BELOW__). Edit the embedded one, then refresh the copy:
+#   sed '1,/^__QVPN_GUI_BELOW__/d' qvpn-setup.sh > qvpn-gui.py
 set -euo pipefail
 
 REPO="${VPNGATE_REPO:-attackframeOS/vpngate}"
@@ -222,6 +226,11 @@ from tkinter import messagebox, simpledialog, ttk
 
 SETUP = os.path.expanduser("~/.local/bin/qvpn-setup")
 
+# vpngate allows 2 min per server-list download (vpngate.net is slow), plus
+# retries, so give list/connect plenty of room before giving up.
+LIST_TIMEOUT = 300
+CONNECT_TIMEOUT = 300
+
 
 def find_vpngate():
     for p in ("/usr/local/bin/vpngate",
@@ -369,7 +378,10 @@ class QVPN(tk.Tk):
             cmd, inp = [self.vpngate] + args, None
         else:
             cmd, inp = ["sudo", "-S", "-p", "", self.vpngate] + args, (self.sudo_pw or "") + "\n"
-        return subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=timeout)
+        try:
+            return subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return subprocess.CompletedProcess(cmd, 124, "", f"vpngate {' '.join(args)}: timed out after {timeout}s")
 
     def _bg(self, fn):
         threading.Thread(target=fn, daemon=True).start()
@@ -389,7 +401,7 @@ class QVPN(tk.Tk):
 
         def work():
             try:
-                r = subprocess.run(args, capture_output=True, text=True, timeout=90)
+                r = subprocess.run(args, capture_output=True, text=True, timeout=LIST_TIMEOUT)
             except subprocess.TimeoutExpired:
                 self.ui(self.log, "List timed out.")
                 return
@@ -437,11 +449,12 @@ class QVPN(tk.Tk):
         def work():
             # drop any existing background connection first
             self._sudo_vpngate(["disconnect"], timeout=30)
-            try:
-                r = self._sudo_vpngate(args, timeout=120)
-            except subprocess.TimeoutExpired:
-                self.ui(self.log, "connect timed out")
-                return
+            r = self._sudo_vpngate(args, timeout=CONNECT_TIMEOUT)
+            if r.returncode != 0 and "was not found" in (r.stdout + r.stderr):
+                # The list shown here is fetched as this user, but connect runs
+                # as root with its own (up to 24h old) cache - refresh it.
+                self.ui(self.log, "Server not in root's cached list - refreshing and retrying...")
+                r = self._sudo_vpngate(args + ["--refresh"], timeout=CONNECT_TIMEOUT)
             self.ui(self.log, (r.stdout + r.stderr).strip() or "connect returned")
             self.ui(self.after, 4000, self.check_status)
             self.ui(self._maybe_recheck_ip)
@@ -471,10 +484,7 @@ class QVPN(tk.Tk):
             self.sudo_pw = ""
 
         def work():
-            try:
-                r = self._sudo_vpngate(["status"], timeout=20)
-            except subprocess.TimeoutExpired:
-                return
+            r = self._sudo_vpngate(["status"], timeout=20)
             text = (r.stdout + r.stderr).strip().splitlines()
             line = text[0] if text else "no output"
             self.ui(self.status.set, "Status: " + line)
@@ -488,7 +498,7 @@ class QVPN(tk.Tk):
             return
 
         def work():
-            r = self._sudo_vpngate(["logs"], timeout=20)
+            r = self._sudo_vpngate(["logs", "-n", "500"], timeout=20)
             txt = (r.stdout + r.stderr).strip() or "(no logs)"
             self.ui(self._log_window, txt)
 
@@ -644,15 +654,22 @@ class QVPN(tk.Tk):
             return
         if not self._ensure_sudo():
             return
-        self.log("Updating vpngate to the latest release...")
+        self.log("Updating vpngate (release or source build - this can take a few minutes)...")
 
         def work():
             if os.geteuid() == 0:
                 cmd, inp = ["bash", SETUP, "--update"], None
             else:
                 cmd, inp = ["sudo", "-S", "-p", "", "bash", SETUP, "--update"], (self.sudo_pw or "") + "\n"
-            r = subprocess.run(cmd, input=inp, capture_output=True, text=True)
-            self.ui(self.log, (r.stdout + r.stderr).strip())
+            try:
+                r = subprocess.run(cmd, input=inp, capture_output=True, text=True, timeout=900)
+            except subprocess.TimeoutExpired:
+                self.ui(self.log, "Update timed out after 15 minutes.")
+                return
+            # drop the noisy "go: downloading ..." lines
+            out = "\n".join(l for l in (r.stdout + r.stderr).splitlines()
+                            if not l.startswith("go: downloading"))
+            self.ui(self.log, out.strip())
             if r.returncode == 0:
                 self.vpngate = find_vpngate()
                 self.ui(self.refresh_list)
