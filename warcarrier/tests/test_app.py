@@ -1,8 +1,11 @@
 from conftest import SKY, TPV, fake_gpsd, kismet_transport
 from textual.widgets import DataTable, Static
 
+import json
+
 from warcarrier.app import ChannelBars, WarCarrier
 from warcarrier.kismet import KismetClient
+from warcarrier.session import SessionLog
 
 
 def text_of(app, wid):
@@ -58,3 +61,58 @@ def test_short_device():
     assert short_device("/dev/ttyUSB0") == "ttyUSB0"
     long = short_device("/dev/serial/by-id/usb-Prolific_Technology_Inc._USB-Serial_Controller_D-if00-port0")
     assert long.startswith("usb-Prolific") and long.endswith("…") and len(long) == 26
+
+
+async def test_bluetooth_panel_and_recording_keys(tmp_path, kismet_aps, kismet_bt):
+    k = KismetClient("http://k:2501", transport=kismet_transport(
+        kismet_aps, bt=kismet_bt, drivers=("linuxwifi", "linuxbluetooth")))
+    app = WarCarrier(k, fake_gpsd(TPV, SKY), session=SessionLog(tmp_path / "drive"),
+                     sound=False, interval=0.2, window=1e10)
+    async with app.run_test(size=(180, 55)) as pilot:
+        await pilot.pause(0.4)
+        bt = app.query_one("#bt", DataTable)
+        assert bt.row_count == 8 and str(bt.get_row_at(0)[0]) == "Earbuds LE"
+        assert "8 live / 8 session" in str(bt.border_title)
+        assert "8 BT" in text_of(app, "#topbar")
+
+        await pilot.press("w")  # waypoint with a note
+        await pilot.pause(0.1)
+        await pilot.press(*"north gate", "enter")
+        await pilot.pause(0.1)
+        wp = json.loads((tmp_path / "drive/waypoints.jsonl").read_text())
+        assert wp["note"] == "north gate" and wp["lat"] < 0
+
+        await pilot.press("w", "escape")  # cancelled: nothing written
+        await pilot.pause(0.1)
+        assert len((tmp_path / "drive/waypoints.jsonl").read_text().splitlines()) == 1
+
+        await pilot.press("s")
+        await pilot.pause(0.1)
+        assert len(list((tmp_path / "drive/snapshots").glob("*.txt"))) == 1
+
+        await pilot.press("c")
+        await pilot.pause(0.1)
+        await pilot.press(*"earbuds, homenet-5g", "enter")
+        await pilot.pause(0.3)
+        assert len(app.hits) == 2
+        assert "earbuds" in (tmp_path / "drive/catchme.log").read_text()
+        rec = text_of(app, "#recorder")
+        assert "Waypts  1" in rec and "Snaps   1" in rec and "2 targets" in rec and "Earbuds LE" in rec
+        assert "catchme 2 hits" in text_of(app, "#topbar")
+
+
+async def test_bluetooth_absent(kismet_aps):
+    k = KismetClient("http://k:2501", transport=kismet_transport(kismet_aps))
+    app = WarCarrier(k, None, interval=0.05, window=3600)
+    async with app.run_test(size=(160, 50)) as pilot:
+        await pilot.pause(0.3)
+        assert "no source" in str(app.query_one("#bt", DataTable).border_title)
+        assert "recording off" in text_of(app, "#recorder")
+        await pilot.press("s")  # no session: warns, doesn't crash
+
+    k = KismetClient("http://k:2501", transport=kismet_transport(kismet_aps, bt_view=False))
+    app = WarCarrier(k, None, interval=0.05, window=3600)
+    async with app.run_test(size=(160, 50)) as pilot:
+        await pilot.pause(0.3)
+        assert not app.bt_view and app.kismet_ok
+        assert "no Bluetooth support" in str(app.query_one("#bt", DataTable).border_title)

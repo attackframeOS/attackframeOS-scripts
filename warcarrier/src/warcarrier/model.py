@@ -33,11 +33,24 @@ def crypt_class(crypt: str | None) -> str:
 
 
 def compact_crypt(crypt: str | None) -> str:
-    """'WPA2 WPA2-PSK AES-CCMP' -> 'WPA2-PSK CCMP': drop the repeated family word and 'AES-'."""
+    """Short form of Kismet's crypt string for the table.
+
+    'WPA2 WPA2-PSK AES-CCMP'          -> 'WPA2-PSK CCMP'
+    'WPA3 WPA3-PSK WPA3-SAE AES-CCMP' -> 'WPA3-PSK/SAE CCMP'   (WPA3 transition mode)
+    'WPA2 WPA2-PSK WPA2-PSK AES-CCMP' -> 'WPA2-PSK CCMP'
+    """
     words = (crypt or "").split()
     if len(words) > 1 and any(w.startswith(words[0] + "-") for w in words[1:]):
-        words = words[1:]
-    return " ".join(w.removeprefix("AES-") for w in words) or "Open"
+        words = words[1:]  # drop the family word Kismet puts first
+    out: list[str] = []
+    for w in dict.fromkeys(words):  # de-duplicate, keep order
+        w = w.removeprefix("AES-")
+        fam, dash, akm = w.partition("-")
+        if dash and out and out[-1].split("-", 1)[0] == fam and "-" in out[-1]:
+            out[-1] += "/" + akm  # WPA3-PSK + WPA3-SAE -> WPA3-PSK/SAE
+        else:
+            out.append(w)
+    return " ".join(out) or "Open"
 
 
 def band_of(freq_mhz: int | None) -> str:
@@ -125,6 +138,50 @@ class AccessPoint:
         )
 
 
+@dataclass
+class BtDevice:
+    key: str
+    mac: str
+    name: str  # "" when the device doesn't advertise one
+    radio: str  # "LE" or "Classic"
+    kind: str  # e.g. "Watch", "Audio/Video"; "" when unknown
+    manuf: str
+    signal: int | None
+    first_seen: float
+    last_seen: float
+    lat: float | None
+    lon: float | None
+
+    @classmethod
+    def from_kismet(cls, d: dict) -> BtDevice:
+        """Build from one record of KismetClient.bt_devices() (see kismet.BT_FIELDS)."""
+        mac = d.get("kismet.device.base.macaddr", "")
+        name = d.get("kismet.device.base.commonname") or ""
+        if name.upper() == mac.upper():
+            name = ""
+        # Kismet sends 0 for fields a device doesn't have
+        kind = next((v for v in (d.get("appearance"), d.get("major_class")) if isinstance(v, str) and v), "")
+        typ = d.get("kismet.device.base.type") or ""
+        signal = d.get("signal")
+        point = d.get("geopoint") or [0, 0]
+        lon, lat = (point[0], point[1]) if len(point) >= 2 else (0, 0)
+        has_pos = bool(lat or lon)
+        manuf = d.get("kismet.device.base.manuf") or ""
+        return cls(
+            key=d.get("kismet.device.base.key") or mac,
+            mac=mac,
+            name=name,
+            radio="LE" if "LE" in typ.upper() else "Classic",
+            kind=kind,
+            manuf="" if manuf == "Unknown" else manuf,
+            signal=signal if isinstance(signal, int) and signal != 0 else None,
+            first_seen=float(d.get("kismet.device.base.first_time") or 0),
+            last_seen=float(d.get("kismet.device.base.last_time") or 0),
+            lat=lat if has_pos else None,
+            lon=lon if has_pos else None,
+        )
+
+
 class Survey:
     """Every access point seen this session, keyed by Kismet's device key.
 
@@ -136,6 +193,8 @@ class Survey:
     def __init__(self) -> None:
         self.aps: dict[str, AccessPoint] = {}
         self.newest: float = 0.0
+        self.bt: dict[str, BtDevice] = {}
+        self.newest_bt: float = 0.0
 
     def update(self, records: list[dict]) -> int:
         """Merge Kismet records; return how many access points are new this session."""
@@ -147,6 +206,24 @@ class Survey:
             self.aps[ap.key] = ap
             self.newest = max(self.newest, ap.last_seen)
         return new
+
+    def update_bt(self, records: list[dict]) -> int:
+        """Merge Kismet Bluetooth records; return how many devices are new this session."""
+        new = 0
+        for rec in records:
+            dev = BtDevice.from_kismet(rec)
+            if dev.key not in self.bt:
+                new += 1
+            self.bt[dev.key] = dev
+            self.newest_bt = max(self.newest_bt, dev.last_seen)
+        return new
+
+    def live_bt(self, window: float) -> list[BtDevice]:
+        """Bluetooth devices heard in the last `window` seconds, strongest first, named ones first on ties."""
+        cutoff = self.newest_bt - window
+        devs = [d for d in self.bt.values() if d.last_seen >= cutoff]
+        devs.sort(key=lambda d: (d.signal is None, -(d.signal or 0), not d.name, d.name.lower()))
+        return devs
 
     def live(self, window: float) -> list[AccessPoint]:
         """Access points heard in the last `window` seconds, strongest first."""

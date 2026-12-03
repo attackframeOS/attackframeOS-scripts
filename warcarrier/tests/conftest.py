@@ -9,13 +9,19 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 
 @pytest.fixture
+def kismet_bt():
+    """8 Bluetooth devices shaped like Kismet 2026.10 phy-Bluetooth output (names and MACs made up)."""
+    return json.loads((FIXTURES / "kismet_bt.json").read_text())
+
+
+@pytest.fixture
 def kismet_aps():
     """12 access points as Kismet 2026.10 returned them for a synthetic capture (gps=virtual, Cape Town)."""
     return json.loads((FIXTURES / "kismet_aps.json").read_text())
 
 
-def kismet_transport(aps, *, status=200, seen=None):
-    """A fake Kismet: serves the fixture, records request paths in `seen`."""
+def kismet_transport(aps, *, bt=(), status=200, seen=None, drivers=("linuxwifi",), bt_view=True):
+    """A fake Kismet: serves the fixtures, records request paths in `seen`."""
     def handler(req: httpx.Request) -> httpx.Response:
         if seen is not None:
             seen.append((req.method, req.url.path, req.content))
@@ -24,8 +30,16 @@ def kismet_transport(aps, *, status=200, seen=None):
         if req.url.path.startswith("/devices/views/phydot11_accesspoints/last-time/"):
             since = int(req.url.path.split("/")[5])
             return httpx.Response(200, json=[a for a in aps if a["kismet.device.base.last_time"] > since])
+        if req.url.path.startswith("/devices/views/phy-Bluetooth/last-time/"):
+            if not bt_view:
+                return httpx.Response(404)
+            since = int(req.url.path.split("/")[5])
+            return httpx.Response(200, json=[b for b in bt if b["kismet.device.base.last_time"] > since])
         if req.url.path == "/datasource/all_sources.json":
-            return httpx.Response(200, json=[{"kismet.datasource.name": "wlan1", "kismet.datasource.running": 1}])
+            return httpx.Response(200, json=[
+                {"kismet.datasource.name": f"src{i}", "kismet.datasource.running": 1,
+                 "kismet.datasource.type_driver": {"kismet.datasource.driver.type": d}}
+                for i, d in enumerate(drivers)])
         if req.url.path == "/system/status.json":
             return httpx.Response(200, json={"kismet.system.devices.count": len(aps)})
         return httpx.Response(404)

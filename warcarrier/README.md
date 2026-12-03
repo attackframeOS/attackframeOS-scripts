@@ -26,20 +26,57 @@ original code is kept for reference in [`legacy/`](legacy/).
 | Position | gpsd | fix (2D/3D), signed lat/lon with hemisphere, altitude, speed, track, climb, receiver |
 | Satellites | gpsd | every constellation gpsd reports (GPS, GLONASS, Galileo, BeiDou, ...), elevation, azimuth, signal, used |
 | Access points | Kismet | live APs, strongest first: SSID, BSSID, channel, dBm, security, clients, vendor |
+| Bluetooth | Kismet | live Classic and Low Energy devices: name, MAC, radio, dBm, kind (watch, audio, ...), vendor |
 | Security | Kismet | WPA3 / WPA2 / WPA / WEP / Open counts, live and for the whole session |
+| Recorder | WarCarrier | where recordings go, waypoint and snapshot counts, Catchme targets and hits |
 | Channels | Kismet | APs per channel, 2.4 GHz (1–13) and 5 / 6 GHz (6 GHz numbers in magenta) |
 | Live access points | Kismet | sparkline of how many APs are live, over time |
 
-An access point is "live" if Kismet heard it in the last 120 seconds (`--window`).
+A device is "live" if Kismet heard it in the last 120 seconds (`--window`).
 
-Keys: `q` quit, `g` clear the activity graph, arrows/PgUp/PgDn scroll the table.
+The Bluetooth panel needs a Bluetooth source in Kismet: `af-wardrive start -b` adds the
+built-in adapter (`hci0`).
+
+## Keys
+
+| Key | |
+|---|---|
+| `w` | waypoint: asks for a note, saves it with the current position |
+| `s` | snapshot: saves everything on the helm right now (position, live APs and Bluetooth, satellites) |
+| `c` | Catchme: set what to watch for (see below) |
+| `g` | clear the activity graph |
+| `q` | quit |
+| arrows, PgUp/PgDn | scroll the tables |
+
+## Catchme
+
+Press `c` (or start with `--catch`) and give a comma-separated list of things to watch for:
+network names, BSSIDs, Bluetooth device names or MACs. Matching is plain text, not case
+sensitive, and MACs match with or without separators (`aa:bb:cc`, `AABBCC`, `aa-bb-cc`).
+When one shows up WarCarrier beeps, plays a sound (`--no-sound` to skip it), shows an alert
+and writes a line to `catchme.log`. Each device alerts once per target. Devices already seen
+this session count too, so setting a target can alert straight away.
+
+## Recordings
+
+Waypoints, snapshots and Catchme hits go into the running af-wardrive session folder, next
+to Kismet's logs, so one drive stays in one place. Without a running session they go to
+`~/wardrive/warcarrier-<time>/`; `--out DIR` picks the folder. Nothing is written until you
+record something.
+
+```
+waypoints.jsonl                 one JSON object per waypoint: n, time, note, lat, lon, alt, fix
+catchme.log                     one line per hit: time, target, device, position
+snapshots/snapshot-<time>.txt   readable
+snapshots/snapshot-<time>.json  the same data, for tools
+```
 
 ## Quick start
 
 ```bash
 ./install.sh            # Kismet, gpsd and WarCarrier (pacman, apt, dnf or zypper)
 af-gps setup            # once per GPS receiver
-af-wardrive start       # start Kismet on your monitor-capable radios
+af-wardrive start -b    # Kismet on your monitor-capable Wi-Fi radios, plus Bluetooth
 warcarrier              # open the helm
 ```
 
@@ -53,7 +90,8 @@ WarCarrier never starts or stops Kismet and never touches your radios.
 
 ```
 warcarrier [run|doctor] [--url URL] [--user NAME] [--gpsd HOST[:PORT]] [--no-gps]
-                        [--window SECS] [--interval SECS]
+                        [--window SECS] [--interval SECS] [--out DIR] [--catch TARGETS]
+                        [--no-sound]
 ```
 
 WarCarrier finds Kismet's address and login in this order:
@@ -88,7 +126,8 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[test]'
 
 `tests/fixtures/kismet_aps.json` is real Kismet 2026.10 output for a synthetic capture, so
 the parser is tested against what Kismet actually sends (for example, `geopoint` is
-`[lon, lat]`).
+`[lon, lat]`). `tests/fixtures/kismet_bt.json` copies the shape of real Bluetooth output
+with made-up names and MACs, so no real nearby device ends up in the repo.
 
 ## Layout
 
@@ -96,17 +135,18 @@ the parser is tested against what Kismet actually sends (for example, `geopoint`
 src/warcarrier/
   cli.py      argument parsing, `doctor`
   app.py      the Textual screen
-  kismet.py   Kismet REST client (access points, sources, status)
+  kismet.py   Kismet REST client (access points, Bluetooth, sources, status)
   gpsd.py     gpsd JSON stream
-  model.py    access points, survey counts, GPS state: no I/O
+  model.py    access points, Bluetooth devices, survey counts, GPS state: no I/O
+  catchme.py  Catchme target matching
+  session.py  where recordings go, and writing them
   config.py   where the Kismet login comes from
 ```
 
 ## Roadmap
 
-1. **Now:** helm screen with GPS, access points, security counts, channel use, activity.
-2. Bluetooth and BLE panel, Catchme alerts (sound and report when an SSID/BSSID/MAC shows
-   up), waypoints, snapshots.
+1. **Done:** helm screen with GPS, access points, security counts, channel use, activity.
+2. **Done:** Bluetooth Classic and LE panel, Catchme alerts, waypoints, snapshots.
 3. Reports: GeoJSON, KML and WiGLE CSV, plus an offline Leaflet/OpenStreetMap HTML map
    (no API key).
 4. Spectrum view (`ubertooth-specan`, `hackrf_sweep`), Arch and Debian packages.
@@ -117,7 +157,8 @@ src/warcarrier/
   `ps | grep` or `killall`.
 - Python and Textual replace Perl and Curses::UI; the screen adapts to the terminal size.
 - Coordinates keep their sign (the old code forced every longitude west and latitude north).
-- 5 and 6 GHz, WPA3 and per-AP client counts.
+- 5 and 6 GHz, WPA3 and per-AP client counts; Bluetooth Low Energy as well as Classic.
+- Catchme matches plain text instead of a raw regular expression, and covers Bluetooth.
 - SSIDs are treated as hostile: control characters and markup are neutralised.
 - The old Google Maps report is gone (it had an API key in the source); an offline map
   comes back in phase 3.

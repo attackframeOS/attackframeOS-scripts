@@ -25,6 +25,23 @@ AP_FIELDS = [
 
 AP_VIEW = "phydot11_accesspoints"
 
+# Kismet keeps Classic and Low Energy devices in one phy; kismet.device.base.type says which.
+BT_FIELDS = [
+    "kismet.device.base.key",
+    "kismet.device.base.macaddr",
+    "kismet.device.base.commonname",
+    "kismet.device.base.type",
+    "kismet.device.base.manuf",
+    "kismet.device.base.first_time",
+    "kismet.device.base.last_time",
+    ["kismet.device.base.signal/kismet.common.signal.last_signal", "signal"],
+    ["kismet.device.base.location/kismet.common.location.avg_loc/kismet.common.location.geopoint", "geopoint"],
+    ["bluetooth.device/bluetooth.device.appearance_name", "appearance"],
+    ["bluetooth.device/bluetooth.device.major_class", "major_class"],
+]
+
+BT_VIEW = "phy-Bluetooth"
+
 
 class KismetError(Exception):
     """Kismet could not be reached or answered with an error."""
@@ -78,6 +95,12 @@ class KismetClient:
         """Access points whose last-seen time is after `since` (Kismet's clock, seconds)."""
         path = f"/devices/views/{AP_VIEW}/last-time/{int(since)}/devices.json"
         data = await self._request("POST", path, data={"json": json.dumps({"fields": AP_FIELDS})})
+        return data if isinstance(data, list) else []
+
+    async def bt_devices(self, since: float = 0) -> list[dict]:
+        """Bluetooth (Classic and LE) devices whose last-seen time is after `since`."""
+        path = f"/devices/views/{BT_VIEW}/last-time/{int(since)}/devices.json"
+        data = await self._request("POST", path, data={"json": json.dumps({"fields": BT_FIELDS})})
         return data if isinstance(data, list) else []
 
     async def aclose(self) -> None:

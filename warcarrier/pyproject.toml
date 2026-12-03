@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "warcarrier"
-version = "0.1.0"
+version = "0.2.0"
 description = "Live wardriving helm for attackframeOS, on top of Kismet and gpsd"
 readme = "README.md"
 requires-python = ">=3.11"

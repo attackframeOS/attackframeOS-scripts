@@ -3,6 +3,10 @@
   warcarrier                 open the helm (Kismet must be running: af-wardrive start)
   warcarrier doctor          check Kismet, its login, gpsd and the Python bits
 
+On the helm: w waypoint, s snapshot, c Catchme targets, g clear graph, q quit.
+Waypoints, snapshots and Catchme hits go to the running af-wardrive session folder
+(else ~/wardrive/warcarrier-<time>), or to --out.
+
 Only collect from networks and areas you are permitted to survey.
 """
 
@@ -13,11 +17,14 @@ import asyncio
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 from . import __version__
+from .catchme import parse_targets
 from .config import load_creds
 from .gpsd import gpsd_reports, parse_hostport
 from .kismet import KismetAuthError, KismetClient, KismetError
+from .session import SessionLog, af_session_dir, default_dir
 
 C, M, Y, G, R = "\033[38;2;0;240;255m", "\033[38;2;255;43;214m", "\033[38;2;245;255;59m", "\033[38;2;0;255;179m", "\033[0m"
 
@@ -33,6 +40,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--window", type=float, default=120, metavar="SECS",
                    help="an access point counts as live if heard in the last SECS seconds (default %(default)s)")
     p.add_argument("--interval", type=float, default=1.0, metavar="SECS", help="Kismet poll interval (default %(default)s)")
+    p.add_argument("--out", metavar="DIR", help="where waypoints, snapshots and Catchme hits go")
+    p.add_argument("--catch", metavar="TARGETS",
+                   help="Catchme targets to watch from the start, comma-separated (SSID, BSSID, BT name or MAC)")
+    p.add_argument("--no-sound", action="store_true", help="Catchme alerts without the sound")
     p.add_argument("--version", action="version", version=f"warcarrier {__version__}")
     return p
 
@@ -71,9 +82,15 @@ async def _doctor(args) -> int:
         status = await client.status()
         good(f"Kismet API at {client.url}: {status.get('kismet.system.devices.count', '?')} devices")
         srcs = await client.datasources()
-        running = [s.get("kismet.datasource.name", "?") for s in srcs if s.get("kismet.datasource.running")]
+        running = [s for s in srcs if s.get("kismet.datasource.running")]
+
+        def driver(s):
+            return str((s.get("kismet.datasource.type_driver") or {}).get("kismet.datasource.driver.type", ""))
         if running:
-            good(f"capture sources running: {', '.join(running)}")
+            good("capture sources running: " + ", ".join(
+                f"{s.get('kismet.datasource.name', '?')} ({driver(s) or '?'})" for s in running))
+            if not any(b in driver(s).lower() for s in running for b in ("bluetooth", "ubertooth", "btle", "nrf")):
+                note("no Bluetooth source: the Bluetooth panel stays empty (af-wardrive start -b adds hci0)")
         else:
             bad("Kismet has no running capture sources", "af-wardrive start -i <monitor-capable wlan>")
     except KismetAuthError as e:
@@ -110,6 +127,9 @@ async def _doctor(args) -> int:
             else:
                 note(f"gpsd {host}:{port}: receiver present, no fix yet ({', '.join(devices or ['?'])})")
 
+    out = args.out or af_session_dir()
+    note(f"recordings go to: {out or default_dir()}" + ("" if out else "  (no af-wardrive session running)"))
+
     print(f"\n{C}>>{R} " + ("all good" if ok else "fix the items marked !! and run warcarrier doctor again"))
     return 0 if ok else 1
 
@@ -126,7 +146,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_gps:
         host, port = parse_hostport(args.gpsd)
         gps_source = lambda: gpsd_reports(host, port)  # noqa: E731
-    WarCarrier(client, gps_source, window=args.window, interval=args.interval).run()
+    session = SessionLog(Path(args.out) if args.out else default_dir())
+    catch = parse_targets(args.catch) if args.catch else None
+    WarCarrier(client, gps_source, session=session, catch=catch, sound=not args.no_sound,
+               window=args.window, interval=args.interval).run()
     return 0
 
 

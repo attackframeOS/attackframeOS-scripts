@@ -1,0 +1,138 @@
+[
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000000",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:01",
+  "kismet.device.base.commonname": "Fitness Band 12",
+  "kismet.device.base.type": "BTLE",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Example Wearables",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329150,
+  "signal": -63,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": "Watch",
+  "major_class": 0
+ },
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000001",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:02",
+  "kismet.device.base.commonname": "Earbuds LE",
+  "kismet.device.base.type": "BTLE",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Unknown",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329151,
+  "signal": -49,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": 0,
+  "major_class": 0
+ },
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000002",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:03",
+  "kismet.device.base.commonname": "Living Room TV",
+  "kismet.device.base.type": "BTLE",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Example Electronics",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329152,
+  "signal": -56,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": 0,
+  "major_class": "Audio/Video"
+ },
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000003",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:04",
+  "kismet.device.base.commonname": "Thermo_H1_0001",
+  "kismet.device.base.type": "BTLE",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Unknown",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329153,
+  "signal": -92,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": 0,
+  "major_class": 0
+ },
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000004",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:05",
+  "kismet.device.base.commonname": "AA:00:00:00:00:05",
+  "kismet.device.base.type": "BTLE",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Unknown",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329154,
+  "signal": -58,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": 0,
+  "major_class": 0
+ },
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000005",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:06",
+  "kismet.device.base.commonname": "AA:00:00:00:00:06",
+  "kismet.device.base.type": "BTLE",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Example Phones",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329155,
+  "signal": -72,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": 0,
+  "major_class": 0
+ },
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000006",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:07",
+  "kismet.device.base.commonname": "Sensor 7",
+  "kismet.device.base.type": "BTLE",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Example Chips Inc.",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329156,
+  "signal": -87,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": 0,
+  "major_class": 0
+ },
+ {
+  "kismet.device.base.key": "B603E01100000000_000000000007",
+  "kismet.device.base.macaddr": "AA:00:00:00:00:08",
+  "kismet.device.base.commonname": "AA:00:00:00:00:08",
+  "kismet.device.base.type": "BR/EDR",
+  "kismet.device.base.phyname": "Bluetooth",
+  "kismet.device.base.manuf": "Example Phones",
+  "kismet.device.base.first_time": 1796329102,
+  "kismet.device.base.last_time": 1796329157,
+  "signal": -95,
+  "geopoint": [
+   18.4233,
+   -33.918861
+  ],
+  "appearance": 0,
+  "major_class": "Audio/Video"
+ }
+]

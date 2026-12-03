@@ -1,6 +1,6 @@
 import pytest
 
-from warcarrier.model import (AccessPoint, GpsState, Survey, band_of, channel_of, compact_crypt, crypt_class,
+from warcarrier.model import (AccessPoint, BtDevice, GpsState, Survey, band_of, channel_of, compact_crypt, crypt_class,
                               fmt_coord)
 
 
@@ -69,7 +69,25 @@ def test_gps_state():
 
 
 def test_compact_crypt():
+    # strings seen from a live Kismet 2026.10 capture
     assert compact_crypt("WPA2 WPA2-PSK AES-CCMP") == "WPA2-PSK CCMP"
+    assert compact_crypt("WPA3 WPA3-PSK WPA3-SAE AES-CCMP") == "WPA3-PSK/SAE CCMP"
+    assert compact_crypt("WPA2 WPA2-PSK TKIP AES-CCMP") == "WPA2-PSK TKIP CCMP"
+    assert compact_crypt("WPA2 WPA2-PSK WPA2-PSK AES-CCMP") == "WPA2-PSK CCMP"
     assert compact_crypt("WPA3 WPA3-SAE AES-CCMP") == "WPA3-SAE CCMP"
     assert compact_crypt("WPA1 WPA1-PSK TKIP") == "WPA1-PSK TKIP"
     assert compact_crypt("Open") == "Open" and compact_crypt("") == "Open" and compact_crypt("WEP") == "WEP"
+
+
+def test_bluetooth_devices(kismet_bt):
+    s = Survey()
+    assert s.update_bt(kismet_bt) == 8
+    watch = BtDevice.from_kismet(kismet_bt[0])
+    assert (watch.name, watch.radio, watch.kind, watch.signal) == ("Fitness Band 12", "LE", "Watch", -63)
+    assert watch.lat == pytest.approx(-33.918861)
+    unnamed = BtDevice.from_kismet(kismet_bt[4])
+    assert unnamed.name == "" and unnamed.manuf == "" and unnamed.kind == ""  # MAC-as-name, "Unknown", 0
+    classic = BtDevice.from_kismet(kismet_bt[7])
+    assert classic.radio == "Classic" and classic.kind == "Audio/Video"
+    live = s.live_bt(window=3600)
+    assert [d.signal for d in live] == sorted((d.signal for d in live), reverse=True)
