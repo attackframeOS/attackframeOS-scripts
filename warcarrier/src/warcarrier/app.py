@@ -31,6 +31,12 @@ def clean(text: str) -> str:
     return "".join(ch if ch.isprintable() else "·" for ch in text)
 
 
+def short_device(path: str, width: int = 26) -> str:
+    """'/dev/serial/by-id/usb-Prolific_..._port0' is too long for the panel: keep the name, trimmed."""
+    name = path.rsplit("/", 1)[-1]
+    return name if len(name) <= width else name[: width - 1] + "…"
+
+
 def fmt_num(value: float | None, unit: str, scale: float = 1.0, digits: int = 0) -> str:
     return "—" if value is None else f"{value * scale:.{digits}f} {unit}"
 
@@ -237,7 +243,7 @@ class WarCarrier(App):
             ("Speed", fmt_num(g.speed, "km/h", 3.6)),
             ("Track", fmt_num(g.track, "°")),
             ("Climb", fmt_num(g.climb, "m/s", digits=1)),
-            ("Device", g.device or ("no receiver" if g.connected else "gpsd not reachable")),
+            ("Device", short_device(g.device) or ("no receiver" if g.connected else "gpsd not reachable")),
         ]
         t = Text(no_wrap=True, overflow="ellipsis")
         for label, value in rows:

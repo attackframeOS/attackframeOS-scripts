@@ -20,6 +20,7 @@ async def test_helm_shows_kismet_and_gps(kismet_aps):
         assert str(first[0]) == "CoffeeShop" and str(first[3]) == "-48"
         assert "33.918861° S" in text_of(app, "#gps") and "3D FIX" in text_of(app, "#gps")
         assert "GLO" in text_of(app, "#sats")
+        assert "ttyACM0" in text_of(app, "#gps")
         crypt = text_of(app, "#crypt")
         assert "WPA3" in crypt and "APs       12     12" in crypt
         top = text_of(app, "#topbar")
@@ -50,3 +51,10 @@ async def test_hostile_ssid_is_inert(kismet_aps):
         await pilot.pause(0.3)
         cell = str(app.query_one("#aps", DataTable).get_row_at(0)[0])
         assert cell == "[bold red]x[/]·[2J·"
+
+
+def test_short_device():
+    from warcarrier.app import short_device
+    assert short_device("/dev/ttyUSB0") == "ttyUSB0"
+    long = short_device("/dev/serial/by-id/usb-Prolific_Technology_Inc._USB-Serial_Controller_D-if00-port0")
+    assert long.startswith("usb-Prolific") and long.endswith("…") and len(long) == 26
