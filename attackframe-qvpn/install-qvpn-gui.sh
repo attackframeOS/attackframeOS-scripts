@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 
 sudo apt-get install -y python3-tk openvpn golang >/dev/null
-CGO_ENABLED=0 go install github.com/davegallant/vpngate@latest
+CGO_ENABLED=0 go install github.com/attackframeOS/vpngate@latest
 
 mkdir -p ~/.local/bin ~/.local/share/applications
 install -m 755 qvpn-gui.py ~/.local/bin/qvpn-gui

@@ -9,7 +9,7 @@
 #   ./qvpn-setup.sh --uninstall  remove GUI, launcher and /usr/local/bin/vpngate
 set -euo pipefail
 
-REPO="davegallant/vpngate"
+REPO="attackframeOS/vpngate"
 BIN="/usr/local/bin/vpngate"
 
 # When run via sudo (e.g. from the GUI's Update button) install for the real user
@@ -147,7 +147,7 @@ exit 0
 __QVPN_GUI_BELOW__
 #!/usr/bin/env python3
 """
-qvpn-gui - a small Tkinter front-end for davegallant/vpngate.
+qvpn-gui - a small Tkinter front-end for attackframeOS/vpngate (fork of davegallant/vpngate).
 
 Lists VPNGate relays (filter by country / ping / score, sort), connects to the
 selected server in the background (vpngate connect -d), and shows status,

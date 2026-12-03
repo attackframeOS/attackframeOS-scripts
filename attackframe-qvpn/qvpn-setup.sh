@@ -4,12 +4,15 @@
 #           plus Fedora/openSUSE as a bonus.
 #
 #   ./qvpn-setup.sh              install deps + vpngate + GUI, then launch it
-#   ./qvpn-setup.sh --update     update vpngate binary only (latest GitHub release)
+#   ./qvpn-setup.sh --update     update vpngate binary only (latest GitHub release,
+#                                or a source build of the fork if it has no release)
+#   ./qvpn-setup.sh --source     update vpngate by building it from source
 #   ./qvpn-setup.sh --no-run     full install/update without launching
 #   ./qvpn-setup.sh --uninstall  remove GUI, launcher and /usr/local/bin/vpngate
 set -euo pipefail
 
-REPO="davegallant/vpngate"
+REPO="${VPNGATE_REPO:-attackframeOS/vpngate}"
+BRANCH="${VPNGATE_BRANCH:-main}"
 BIN="/usr/local/bin/vpngate"
 
 # When run via sudo (e.g. from the GUI's Update button) install for the real user
@@ -69,7 +72,11 @@ install_vpngate() {
         tag="$(git ls-remote --tags --refs "https://github.com/$REPO" 2>/dev/null \
                | sed 's#.*refs/tags/##' | grep -E '^v[0-9.]+$' | sort -V | tail -1)" || true
     fi
-    [[ "$tag" == v* ]] || die "Could not determine latest release (got: $tag)"
+    if [[ "$tag" != v* ]]; then
+        c_inf "No release published for $REPO - building from source instead"
+        install_vpngate_source
+        return
+    fi
     local ver="${tag#v}"
 
     if [[ -x "$BIN" ]] && "$BIN" --version 2>/dev/null | grep -q "$ver"; then
@@ -82,7 +89,12 @@ install_vpngate() {
     local tmp; tmp="$(mktemp -d)"
 
     c_inf "Downloading $file"
-    curl -fsSL -o "$tmp/$file" "$base/$file"       || die "Download failed: $base/$file"
+    if ! curl -fsSL -o "$tmp/$file" "$base/$file"; then
+        rm -rf "$tmp"
+        c_inf "No $file asset for $tag - building from source instead"
+        install_vpngate_source
+        return
+    fi
     curl -fsSL -o "$tmp/checksums.txt" "$base/checksums.txt" || die "Checksum download failed"
     (cd "$tmp" && grep " ${file}\$" checksums.txt | sha256sum -c --quiet -) \
         || die "Checksum verification FAILED for $file"
@@ -92,6 +104,43 @@ install_vpngate() {
     $SUDO install -m 755 "$tmp/vpngate" "$BIN"
     rm -rf "$tmp"
     c_ok "vpngate $tag installed to $BIN"
+}
+
+install_go_toolchain() {
+    command -v git >/dev/null && command -v go >/dev/null && return
+    c_inf "Installing git + Go to build vpngate"
+    if   command -v pacman  >/dev/null; then $SUDO pacman -S --needed --noconfirm git go
+    elif command -v apt-get >/dev/null; then $SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git golang-go
+    elif command -v dnf     >/dev/null; then $SUDO dnf install -y git golang
+    elif command -v zypper  >/dev/null; then $SUDO zypper -n install git go
+    else die "Install git and Go yourself, then re-run."
+    fi
+}
+
+install_vpngate_source() {
+    install_go_toolchain
+    local rev
+    rev="$(git ls-remote "https://github.com/$REPO" "refs/heads/$BRANCH" 2>/dev/null | cut -c1-12)" || true
+    [[ -n "$rev" ]] || die "Could not find branch $BRANCH in https://github.com/$REPO"
+    local ver="git-$rev"
+
+    if [[ -x "$BIN" ]] && "$BIN" --version 2>/dev/null | grep -q "$ver"; then
+        c_ok "vpngate $ver already installed"
+        return
+    fi
+
+    local tmp; tmp="$(mktemp -d)"
+    c_inf "Building vpngate from $REPO@$BRANCH ($rev)"
+    git clone -q --depth 1 --branch "$BRANCH" "https://github.com/$REPO" "$tmp/src" \
+        || die "git clone failed: https://github.com/$REPO"
+    # Go >= 1.21 fetches the toolchain version go.mod asks for (GOTOOLCHAIN=auto).
+    (cd "$tmp/src" && CGO_ENABLED=0 GOTOOLCHAIN=auto GOPATH="$tmp/gopath" GOCACHE="$tmp/gocache" \
+        go build -trimpath -ldflags "-s -w -X github.com/$REPO/cmd.version=$ver" -o "$tmp/vpngate" .) \
+        || die "go build failed"
+    $SUDO install -m 755 "$tmp/vpngate" "$BIN"
+    chmod -R u+w "$tmp" 2>/dev/null || true
+    rm -rf "$tmp"
+    c_ok "vpngate $ver installed to $BIN"
 }
 
 install_gui() {
@@ -133,6 +182,7 @@ uninstall() {
 
 case "${1:-}" in
     --update)    install_vpngate ;;
+    --source)    install_vpngate_source ;;
     --uninstall) uninstall ;;
     --no-run)    install_deps; install_vpngate; install_gui ;;
     ""|--run)
@@ -141,14 +191,15 @@ case "${1:-}" in
             c_inf "Launching qvpn-gui..."
             nohup "$LOCAL_BIN/qvpn-gui" >/dev/null 2>&1 &
         fi ;;
-    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//' ;;
     *) die "Unknown option: $1 (try --help)" ;;
 esac
 exit 0
 __QVPN_GUI_BELOW__
 #!/usr/bin/env python3
 """
-qvpn-gui - a small Tkinter front-end for davegallant/vpngate.
+qvpn-gui - a small Tkinter front-end for attackframeOS/vpngate
+(fork of davegallant/vpngate).
 
 Lists VPNGate relays (filter by country / ping / score, sort), connects to the
 selected server in the background (vpngate connect -d), and shows status,

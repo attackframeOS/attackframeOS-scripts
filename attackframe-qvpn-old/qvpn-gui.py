@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-qvpn-gui - a small Tkinter front-end for davegallant/vpngate.
+qvpn-gui - a small Tkinter front-end for attackframeOS/vpngate (fork of davegallant/vpngate).
 
 Lists VPNGate relays (filter by country / ping / score, sort), connects to the
 selected server in the background (vpngate connect -d), and shows status,
@@ -20,7 +20,7 @@ import tkinter as tk
 import urllib.request
 from tkinter import messagebox, simpledialog, ttk
 
-GO_PKG = "github.com/davegallant/vpngate@latest"
+GO_PKG = "github.com/attackframeOS/vpngate@latest"
 
 
 def find_vpngate():
