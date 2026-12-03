@@ -1,0 +1,4 @@
+[submodule "vpngate"]
+	path = vpngate
+	url = https://github.com/attackframeOS/vpngate.git
+	branch = main
