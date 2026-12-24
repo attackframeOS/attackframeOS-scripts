@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+
+lanrecce/runs/
+cloudc2/c2.db
+cloudc2/c2_setup_token.txt
+cloudc2/mine.txt

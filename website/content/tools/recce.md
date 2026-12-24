@@ -14,6 +14,10 @@ workers run it, so a long scan never blocks the interface.
 Scope is checked in the worker rather than only in the interface, and it fails
 closed.
 
+![recce console showing an engagement with its scope rules, scan engine and discovered assets](images/recce.webp){ loading=lazy }
+
+*An engagement in the console, shown with sample data.*
+
 ## Start it
 
 ```bash
@@ -23,6 +27,13 @@ make smoke                # offline check, no tools needed
 cp .env.example .env      # set your secrets
 make up                   # console on http://localhost:8000
 ```
+
+## Review findings
+
+Findings are sorted by priority first. Anything with a CVE is ranked using CISA KEV
+and EPSS, so known-exploited issues rise to the top.
+
+![recce findings table with priority, severity, CVE, EPSS and CVSS columns](images/recce-findings.webp){ loading=lazy }
 
 ## Get findings into Dossier
 

@@ -9,6 +9,10 @@ discovery, port and service scans, web checks and nuclei, then ranks what it
 finds using KEV and EPSS. Each run is a plain folder under `runs/`, with no
 database to look after.
 
+![lanrecce console showing a finished scan, its stages, host and severity counts, and a findings table](images/lanrecce.webp){ loading=lazy }
+
+*A finished run, shown with sample data.*
+
 ## Start it
 
 ```bash

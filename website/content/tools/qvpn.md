@@ -8,6 +8,10 @@ A small GUI for [VPN Gate](https://www.vpngate.net/) servers. Filter by country,
 ping or score, connect in the background, and see your status, logs and public
 IP in one window.
 
+![qvpn server list with country, ping and score columns, above the connect buttons and log](images/qvpn.webp){ loading=lazy }
+
+*The server list, shown with sample servers.*
+
 ## Install
 
 ```bash
