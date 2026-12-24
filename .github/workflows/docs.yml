@@ -1,28 +1,20 @@
-name: Deploy docs portal
+name: Deploy website
 
-# Builds the combined AttackFrame docs site (docs-portal/build.sh) — a landing
-# page plus each tool's MkDocs Material site at its own subpath — and publishes
-# it to GitHub Pages. The first run auto-enables Pages (build type: GitHub
-# Actions) if the org/repo permits it; otherwise set Settings -> Pages -> Source
-# to "GitHub Actions" once, by hand.
-
+# Builds website/ with Zensical and publishes it to GitHub Pages.
 on:
-  # Pages publishes from the default branch only (the github-pages environment
-  # is restricted to main), so deploy runs on main. Use workflow_dispatch to
-  # preview a build from any branch without deploying from it.
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
     paths:
+      - website/**
       - warcarrier/docs/**
       - warcarrier/mkdocs.yml
       - wifi_wardriving/docs/**
       - wifi_wardriving/mkdocs.yml
       - attackframe-sdr-testing/docs/**
       - attackframe-sdr-testing/mkdocs.yml
-      - docs-portal/**
       - .github/workflows/docs.yml
+  schedule:
+    - cron: "17 2 * * *"   # picks up docs from the OS and Pico repos
   workflow_dispatch:
 
 permissions:
@@ -30,7 +22,6 @@ permissions:
   pages: write
   id-token: write
 
-# One deploy at a time; let a newer run supersede an in-flight one.
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -42,17 +33,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.x"
-      - name: Install MkDocs Material
-        run: pip install mkdocs-material
-      - name: Build the combined site (strict)
-        run: ./docs-portal/build.sh
+          python-version: "3.13"
+      - run: pip install -r website/requirements.txt
+      - name: Build (strict)
+        run: python website/build.py
       - uses: actions/configure-pages@v5
         with:
           enablement: true
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs-portal/site
+          path: website/site
 
   deploy:
     needs: build

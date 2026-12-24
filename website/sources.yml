@@ -1,0 +1,21 @@
+# Docs that live in other folders or repos. Edit them there, not here.
+#   path : folder holding that project's mkdocs.yml, relative to the repo root
+#   repo : GitHub repo, cloned (docs only) when "path" isn't inside this one
+#   edit : where the edit button sends people
+os:
+  repo: psibot/attackframeOS-WarmachineV2
+  path: .
+  edit: https://github.com/psibot/attackframeOS-WarmachineV2/edit/main/docs/
+warcarrier:
+  path: warcarrier
+  edit: https://github.com/psibot/attackframeOS-scripts/edit/main/warcarrier/docs/
+afwifi:
+  path: wifi_wardriving
+  edit: https://github.com/psibot/attackframeOS-scripts/edit/main/wifi_wardriving/docs/
+sdr:
+  path: attackframe-sdr-testing
+  edit: https://github.com/psibot/attackframeOS-scripts/edit/main/attackframe-sdr-testing/docs/
+picos:
+  repo: psibot/raspberrypi-picos
+  path: .
+  edit: https://github.com/psibot/raspberrypi-picos/edit/master/docs/

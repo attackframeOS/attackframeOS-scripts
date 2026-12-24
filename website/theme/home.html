@@ -1,0 +1,71 @@
+{# Home page. All of the text lives in content/index.md front matter. #}
+{% extends "main.html" %}
+{% block tabs %}
+  {{ super() }}
+  {% set home = page.meta %}
+  <div class="af-home">
+    <section class="af-hero" style="background-image:url('{{ 'assets/af/scene.webp' | url }}')">
+      <h1 class="af-wordmark" aria-label="AttackFrame">ATTACK<span>//</span>FRAME</h1>
+      <div class="af-hero__floor">
+        <p>{{ home.lede }}</p>
+        <div class="af-actions">
+          {% for a in home.actions %}
+            <a class="af-button{% if loop.first %} af-button--main{% endif %}" href="{{ a.url | url }}">{{ a.label }}</a>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="af-band af-band--split">
+      <div class="af-copy">
+        <h2>{{ home.stack.title }}</h2>
+        <p>{{ home.stack.text }}</p>
+        <a href="{{ home.stack.link.url | url }}">{{ home.stack.link.label }}</a>
+      </div>
+      <dl class="af-stack">
+        {% for l in home.stack.layers %}
+          <div><dt>{{ l.name }}</dt><dd>{{ l.text }}</dd></div>
+        {% endfor %}
+      </dl>
+    </section>
+
+    <section class="af-band af-band--split af-band--shot">
+      <img src="{{ 'assets/af/desktop.webp' | url }}" width="1280" height="800" loading="lazy" alt="{{ home.desktop.alt }}">
+      <div class="af-copy">
+        <h2>{{ home.desktop.title }}</h2>
+        <p>{{ home.desktop.text }}</p>
+        <a href="{{ home.desktop.link.url | url }}">{{ home.desktop.link.label }}</a>
+      </div>
+    </section>
+
+    <section class="af-band">
+      <h2>{{ home.tools.title }}</h2>
+      <ul class="af-tools">
+        {% for t in home.tools.list %}
+          <li>
+            <a href="{{ t.url | url }}">
+              <img src="{{ ('assets/af/' ~ t.icon ~ '.svg') | url }}" width="56" height="56" alt="">
+              <span><strong>{{ t.name }}</strong>{{ t.text }}</span>
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    {% if home.posts %}
+      <section class="af-band">
+        <h2>{{ home.blog_title }}</h2>
+        <ol class="af-posts">
+          {% for p in home.posts %}
+            <li>
+              <time datetime="{{ p.date }}">{{ p.date }}</time>
+              <div><a href="{{ p.url | url }}">{{ p.title }}</a><p>{{ p.text }}</p></div>
+            </li>
+          {% endfor %}
+        </ol>
+        <a href="{{ 'blog/' | url }}">All posts</a>
+      </section>
+    {% endif %}
+  </div>
+{% endblock %}
+{% block content %}{% endblock %}

@@ -1,0 +1,7 @@
+{# Edit button. Pages collected from another repo carry their own edit_url. #}
+{% set edit = page.meta.edit_url if page.meta and page.meta.edit_url else page.edit_url %}
+{% if edit and "content.action.edit" in config.theme.features %}
+  <a href="{{ edit }}" title="{{ lang.t('action.edit') }}" class="md-content__button md-icon" rel="edit" aria-label="{{ lang.t('action.edit') }}">
+    {% include ".icons/material/file-edit-outline.svg" %}
+  </a>
+{% endif %}

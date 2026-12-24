@@ -1,0 +1,109 @@
+# AttackFrame website. Built with Zensical (https://zensical.org).
+# Run ./build.py rather than zensical directly: it collects each tool's docs
+# into .build/ and writes the finished config (this file plus the tool navs).
+site_name: AttackFrame
+site_description: A neon-HUD penetration-testing OS and the field tools that ship with it.
+site_url: https://psibot.github.io/attackframeOS-scripts/
+site_author: psibot
+repo_url: https://github.com/psibot/attackframeOS-scripts
+repo_name: psibot/attackframeOS-scripts
+edit_uri: edit/main/website/content/
+copyright: Only use these tools on networks, devices and signals you are authorised to test.
+
+theme:
+  name: material
+  variant: classic
+  custom_dir: theme
+  language: en
+  font: false            # fonts are self-hosted in theme/assets/fonts
+  logo: assets/af/logo.svg
+  favicon: assets/af/logo.svg
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-sunny, name: Switch to light mode }
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle: { icon: material/weather-night, name: Switch to dark mode }
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - content.code.annotate
+    - content.action.edit
+    - toc.follow
+    - search.suggest
+    - search.highlight
+
+extra_css:
+  - assets/attackframe.css
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/psibot
+      name: psibot on GitHub
+    - icon: material/rss
+      link: https://psibot.github.io/attackframeOS-scripts/feed_rss_created.xml
+      name: RSS feed
+
+# "@name" pulls in a source from sources.yml, with that tool's own nav.
+nav:
+  - Home: index.md
+  - Get AttackFrame: get/index.md
+  - OS docs: "@os"
+  - Tools:
+      - tools/index.md
+      - WarCarrier: "@warcarrier"
+      - afwifi: "@afwifi"
+      - SDR bench: "@sdr"
+      - Pico toolkit: "@picos"
+      - recce: tools/recce.md
+      - lanrecce: tools/lanrecce.md
+      - qvpn: tools/qvpn.md
+  - Blog:
+      - blog/index.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.details
+
+plugins:
+  - search
+  - blog:
+      post_url_format: "{slug}"
+      post_readtime: true
+      archive: false
+  - rss:
+      match_path: blog/posts/.*
+      use_git: false
+      date_from_meta:
+        as_creation: date
+        as_update: date
+        datetime_format: "%Y-%m-%d"
+        default_timezone: Africa/Johannesburg
